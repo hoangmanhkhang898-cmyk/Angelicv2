@@ -1,0 +1,52 @@
+
+name: Build ANGELIC EXE
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: windows-2022
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Extract source ZIP
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem -File -Filter "*.zip" |
+            Where-Object { $_.Name -like "Angelic_Source_Phase05_ColorStates_Fixed*" } |
+            Select-Object -First 1
+          if (-not $zip) { throw "Source ZIP not found" }
+          Expand-Archive $zip.FullName -DestinationPath source -Force
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+
+      - name: Configure
+        run: |
+          cmake -S source/TriggerbotEcosystem -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --config Release
+
+      - name: Deploy Qt
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release
+          Copy-Item build/Release/Angelic.exe release/
+          windeployqt --release --compiler-runtime release/Angelic.exe
+
+      - name: Upload EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: ANGELIC-Windows-x64
+          path: release/
